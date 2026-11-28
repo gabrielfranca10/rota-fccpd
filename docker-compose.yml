@@ -1,0 +1,176 @@
+# rota distribuído — entrega final:  docker compose up -d --build --wait
+#   http://localhost:8080          dashboard e API (via balanceador; porta em ROTA_PORTA_HOST)
+#   http://localhost:15672         painel do RabbitMQ (nó 1; 15673 e 15674 são os nós 2 e 3)
+#
+# Perfis opcionais:
+#   docker compose --profile referencia up -d single      versão single-node (Entrega 1) na porta 8090,
+#                                                         base de comparação do benchmark
+#   docker compose run --rm ferramentas <comando>         scripts de benchmark DENTRO da rede Docker
+name: rota
+
+x-servico-rota: &servico-rota
+  build: .
+  image: rota:final
+  init: true                      # tini como PID 1: repassa sinais e deixa um crash do processo
+                                  # derrubar o container, para o Docker reiniciá-lo sozinho
+  restart: unless-stopped
+  stop_grace_period: 15s          # tempo para o desligamento gracioso (SIGTERM -> drena e sai)
+  read_only: true                 # sistema de arquivos só-leitura; só /dados e /tmp são graváveis
+  tmpfs: [/tmp]
+  depends_on: &depende-broker
+    rabbitmq-1:
+      condition: service_healthy
+    rabbitmq-2:
+      condition: service_healthy
+    rabbitmq-3:
+      condition: service_healthy
+  networks: [interna]
+
+x-env-comum: &env-comum
+  # os 3 nós do cluster: se um cai, a conexão nova vai para o próximo
+  ROTA_AMQP_URL: >-
+    amqp://${RABBITMQ_USUARIO:-rota}:${RABBITMQ_SENHA:-rota-dev-troque}@rabbitmq-1:5672/%2F,amqp://${RABBITMQ_USUARIO:-rota}:${RABBITMQ_SENHA:-rota-dev-troque}@rabbitmq-2:5672/%2F,amqp://${RABBITMQ_USUARIO:-rota}:${RABBITMQ_SENHA:-rota-dev-troque}@rabbitmq-3:5672/%2F
+  ROTA_HOST: 0.0.0.0
+  ROTA_PORTA: "8080"
+  ROTA_PEDIDOS_URL: http://pedidos:8080
+  ROTA_FROTA_URL: http://frota:8080
+  ROTA_TOKEN_INTERNO: ${ROTA_TOKEN_INTERNO:-troque-o-token-interno}
+  ROTA_LOG: ${ROTA_LOG:-INFO}       # DEBUG mostra cada mensagem (útil para seguir um rid)
+
+x-rabbitmq: &rabbitmq
+  image: rabbitmq:4.1-management-alpine
+  environment: &env-rabbit
+    RABBITMQ_DEFAULT_USER: ${RABBITMQ_USUARIO:-rota}
+    RABBITMQ_DEFAULT_PASS: ${RABBITMQ_SENHA:-rota-dev-troque}
+    # o mesmo "cookie" nos 3 nós (e nas ferramentas de linha de comando): é o que autoriza
+    # um nó a entrar no cluster do outro
+    RABBITMQ_SERVER_ADDITIONAL_ERL_ARGS: -setcookie ${RABBITMQ_COOKIE:-rota-cookie-troque}
+    RABBITMQ_CTL_ERL_ARGS: -setcookie ${RABBITMQ_COOKIE:-rota-cookie-troque}
+  healthcheck:
+    test: ["CMD", "rabbitmq-diagnostics", "-q", "check_port_connectivity"]
+    interval: 5s
+    timeout: 15s
+    retries: 30
+    start_period: 15s
+  restart: unless-stopped
+  networks: [interna]
+
+services:
+  rabbitmq-1:
+    <<: *rabbitmq
+    hostname: rabbitmq-1          # nome fixo: o RabbitMQ guarda os dados por nome de nó
+    volumes:
+      - rabbitmq-1-dados:/var/lib/rabbitmq
+      - ./deploy/rabbitmq.conf:/etc/rabbitmq/conf.d/20-rota.conf:ro
+    ports: ["127.0.0.1:15672:15672"]   # painel de administração, só nesta máquina
+
+  rabbitmq-2:
+    <<: *rabbitmq
+    hostname: rabbitmq-2
+    volumes:
+      - rabbitmq-2-dados:/var/lib/rabbitmq
+      - ./deploy/rabbitmq.conf:/etc/rabbitmq/conf.d/20-rota.conf:ro
+    ports: ["127.0.0.1:15673:15672"]
+
+  rabbitmq-3:
+    <<: *rabbitmq
+    hostname: rabbitmq-3
+    volumes:
+      - rabbitmq-3-dados:/var/lib/rabbitmq
+      - ./deploy/rabbitmq.conf:/etc/rabbitmq/conf.d/20-rota.conf:ro
+    ports: ["127.0.0.1:15674:15672"]
+
+  pedidos:
+    <<: *servico-rota
+    command: ["pedidos"]
+    environment:
+      <<: *env-comum
+      ROTA_NOME: pedidos
+      ROTA_DADOS: /dados                      # SQLite: o estado sobrevive a uma queda do processo
+      ROTA_RELOGIO_SIMULADO: ${ROTA_RELOGIO_SIMULADO-2026-09-21T11:00}
+      ROTA_PROCESSOS_RECALCULO: ${ROTA_PROCESSOS_RECALCULO:-8}
+    volumes: [pedidos-dados:/dados]
+
+  frota:
+    <<: *servico-rota
+    command: ["frota"]
+    environment:
+      <<: *env-comum
+      ROTA_NOME: frota
+      ROTA_DADOS: /dados
+    volumes: [frota-dados:/dados]
+
+  gateway-1:
+    <<: *servico-rota
+    command: ["gateway"]
+    environment:
+      <<: *env-comum
+      ROTA_NOME: gateway-1
+      ROTA_PARES: gateway-1=http://gateway-1:8080,gateway-2=http://gateway-2:8080
+      ROTA_TOKEN_ADMIN: ${ROTA_TOKEN_ADMIN:-troque-o-token-admin}
+
+  gateway-2:
+    <<: *servico-rota
+    command: ["gateway"]
+    environment:
+      <<: *env-comum
+      ROTA_NOME: gateway-2
+      ROTA_PARES: gateway-1=http://gateway-1:8080,gateway-2=http://gateway-2:8080
+      ROTA_TOKEN_ADMIN: ${ROTA_TOKEN_ADMIN:-troque-o-token-admin}
+
+  balanceador:
+    image: nginx:1.27-alpine
+    volumes:
+      - ./deploy/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    ports:
+      - "${ROTA_PORTA_HOST:-8080}:80"   # troque no .env se a 8080 já estiver em uso
+    depends_on:
+      # restart: true -> se o compose recriar um gateway (novo IP), reinicia o nginx junto;
+      # sem isso o nginx poderia mandar tráfego para o IP antigo, já reaproveitado por outro container
+      gateway-1:
+        condition: service_healthy
+        restart: true
+      gateway-2:
+        condition: service_healthy
+        restart: true
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "-", "http://127.0.0.1/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+    networks: [interna]
+
+  # ------------------------------------------------------------------ perfis opcionais
+  single:                          # Entrega 1 (um processo, threads): base do benchmark
+    profiles: [referencia]
+    image: rota:final
+    build: .
+    entrypoint: ["python", "-m", "rota"]
+    command: ["--host", "0.0.0.0", "--porta", "8080", "--relogio-simulado", "2026-09-21T11:00", "--log", "WARNING"]
+    read_only: true
+    tmpfs: [/tmp]
+    ports: ["127.0.0.1:8090:8080"]
+    networks: [interna]
+
+  ferramentas:                     # gerador de carga / benchmark rodando DENTRO da rede Docker
+    profiles: [ferramentas]
+    image: rota:final
+    build: .
+    entrypoint: ["python"]
+    read_only: true
+    tmpfs: [/tmp]
+    volumes: ["./docs/bench:/app/docs/bench"]
+    environment:
+      PYTHONPATH: /app
+    networks: [interna]
+
+networks:
+  interna:
+
+volumes:
+  rabbitmq-1-dados:
+  rabbitmq-2-dados:
+  rabbitmq-3-dados:
+  pedidos-dados:
+  frota-dados:

@@ -139,6 +139,40 @@ def impressao_digital(plataforma: str, numero_pedido: str, hora_notificacao: dat
     return hashlib.sha256(chave.encode()).hexdigest()
 
 
+def validar_notificacao(dados: dict) -> dict:
+    """Valida e normaliza o corpo de uma notificação. Usada pelo núcleo single-node, pelo gateway
+    (antes de publicar no broker) e pelo serviço de Pedidos (de novo, ao consumir: a fila não é
+    uma fronteira confiável). Devolve `hora_notificacao` como datetime no horário de Brasília."""
+    restaurante_id = _texto(dados, "restaurante_id", maximo=64)
+    if not id_valido(restaurante_id):
+        raise ErroValidacao("restaurante_id inválido", {"restaurante_id": restaurante_id})
+    numero_pedido = _texto(dados, "numero_pedido", maximo=32)
+    if not numero_pedido_valido(numero_pedido):
+        raise ErroValidacao("numero_pedido deve ser no formato PLATAFORMA-CODIGO (ex.: IFOOD-000123)",
+                            {"numero_pedido": numero_pedido})
+    plataforma = _texto(dados, "plataforma", maximo=20)
+    if plataforma not in PLATAFORMAS:
+        raise ErroValidacao(f"plataforma deve ser uma de {list(PLATAFORMAS)}")
+    hora_notificacao = _parse_datetime(dados.get("hora_notificacao"), "hora_notificacao")
+    descricao = _texto(dados, "descricao", maximo=2000)
+    distancia_km = _numero(dados, "distancia_km", 0.1, 50.0)
+    prioridade = dados.get("prioridade", "PADRAO")
+    if prioridade not in PRIORIDADES:
+        raise ErroValidacao(f"prioridade deve ser uma de {list(PRIORIDADES)}")
+
+    tempo_preparo_min = dados.get("tempo_preparo_min")
+    if tempo_preparo_min is None:
+        m = _RE_PREPARO.search(descricao)   # extração simples: "tempo de preparo: 18 minutos"
+        tempo_preparo_min = int(m.group(1)) if m else None
+    if tempo_preparo_min is not None and (isinstance(tempo_preparo_min, bool)
+                                          or not isinstance(tempo_preparo_min, int)
+                                          or not 1 <= tempo_preparo_min <= 180):
+        raise ErroValidacao("tempo_preparo_min deve ser inteiro entre 1 e 180")
+    return {"restaurante_id": restaurante_id, "numero_pedido": numero_pedido, "plataforma": plataforma,
+            "hora_notificacao": hora_notificacao, "descricao": descricao, "distancia_km": distancia_km,
+            "prioridade": prioridade, "tempo_preparo_min": tempo_preparo_min}
+
+
 # =============================================================================== núcleo
 class Nucleo:
     def __init__(self, relogio: Relogio | None = None, workers: int = 4, tamanho_fila: int = 1000,
@@ -260,31 +294,11 @@ class Nucleo:
         Verificar-e-inserir no índice + enfileirar acontecem DENTRO da mesma seção crítica:
         duas requisições com a mesma notificação nunca geram dois jobs.
         """
-        restaurante_id = _texto(dados, "restaurante_id", maximo=64)
-        if not id_valido(restaurante_id):
-            raise ErroValidacao("restaurante_id inválido", {"restaurante_id": restaurante_id})
-        numero_pedido = _texto(dados, "numero_pedido", maximo=32)
-        if not numero_pedido_valido(numero_pedido):
-            raise ErroValidacao("numero_pedido deve ser no formato PLATAFORMA-CODIGO (ex.: IFOOD-000123)",
-                                {"numero_pedido": numero_pedido})
-        plataforma = _texto(dados, "plataforma", maximo=20)
-        if plataforma not in PLATAFORMAS:
-            raise ErroValidacao(f"plataforma deve ser uma de {list(PLATAFORMAS)}")
-        hora_notificacao = _parse_datetime(dados.get("hora_notificacao"), "hora_notificacao")
-        descricao = _texto(dados, "descricao", maximo=2000)
-        distancia_km = _numero(dados, "distancia_km", 0.1, 50.0)
-        prioridade = dados.get("prioridade", "PADRAO")
-        if prioridade not in PRIORIDADES:
-            raise ErroValidacao(f"prioridade deve ser uma de {list(PRIORIDADES)}")
-
-        tempo_preparo_min = dados.get("tempo_preparo_min")
-        if tempo_preparo_min is None:
-            m = _RE_PREPARO.search(descricao)   # extração simples: "tempo de preparo: 18 minutos"
-            tempo_preparo_min = int(m.group(1)) if m else None
-        if tempo_preparo_min is not None and (isinstance(tempo_preparo_min, bool)
-                                              or not isinstance(tempo_preparo_min, int)
-                                              or not 1 <= tempo_preparo_min <= 180):
-            raise ErroValidacao("tempo_preparo_min deve ser inteiro entre 1 e 180")
+        v = validar_notificacao(dados)
+        (restaurante_id, numero_pedido, plataforma, hora_notificacao, descricao, tempo_preparo_min,
+         distancia_km, prioridade) = (v["restaurante_id"], v["numero_pedido"], v["plataforma"],
+                                      v["hora_notificacao"], v["descricao"], v["tempo_preparo_min"],
+                                      v["distancia_km"], v["prioridade"])
 
         digital = impressao_digital(plataforma, numero_pedido, hora_notificacao, descricao)
         with self._notif_lock:

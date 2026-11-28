@@ -17,10 +17,18 @@ def restaurante_id(i: int) -> str:
 
 
 def popular(nucleo, n_restaurantes: int = 20) -> None:
+    popular_entregadores(nucleo)
+    popular_restaurantes(nucleo, n_restaurantes)
+
+
+def popular_entregadores(servico) -> None:
     for e in ENTREGADORES:
-        nucleo.cadastrar_entregador(e)
+        servico.cadastrar_entregador(e)
+
+
+def popular_restaurantes(servico, n_restaurantes: int = 20) -> None:
     for i in range(n_restaurantes):
-        nucleo.cadastrar_restaurante({
+        servico.cadastrar_restaurante({
             "restaurante_id": restaurante_id(i),
             "nome": f"{NOMES_RESTAURANTE[i % len(NOMES_RESTAURANTE)]} {i // len(NOMES_RESTAURANTE) + 1}",
             "endereco": ENDERECOS[i % len(ENDERECOS)],

@@ -1,0 +1,3 @@
+# Só o modo distribuído (Entrega 2) precisa disto. O single-node (python -m rota) e os testes
+# continuam usando apenas a biblioteca padrão.
+pika==1.3.2        # cliente AMQP 0-9-1 para o RabbitMQ

@@ -121,6 +121,13 @@
         </div>
 
         <div class="lateral">
+          <!-- só aparece no modo distribuído (Entrega 2): a API single-node não manda "servicos" -->
+          <div class="painel" id="servicos" hidden>
+            <div class="painel-cabeca"><h2>Serviços</h2></div>
+            <ul class="lista-servicos" id="lista-servicos"></ul>
+            <ul class="lista-filas" id="lista-filas"></ul>
+          </div>
+
           <div class="painel" id="entregadores">
             <div class="painel-cabeca"><h2>Entregadores</h2></div>
             <ul class="lista-entregadores" id="lista-entregadores"></ul>

@@ -6,6 +6,8 @@ conexão, sem limite), o pool impede que um pico de acessos crie milhares de thr
 """
 from __future__ import annotations
 
+import contextvars
+import hmac
 import json
 import logging
 import re
@@ -21,6 +23,11 @@ from .relogio import RelogioSimulado
 
 log = logging.getLogger("rota.http")
 MAX_CORPO = 256 * 1024
+
+# Id da requisição em curso (X-Request-Id). No modo distribuído ele segue a requisição pelos
+# serviços: vai no cabeçalho das chamadas HTTP internas e no correlation_id das mensagens do
+# broker, e aparece em todas as linhas de log (ver rota/distribuido/__main__.py).
+REQUEST_ID: contextvars.ContextVar = contextvars.ContextVar("request_id", default=None)
 
 # ------------------------------------------------------------------- dashboard estático
 # Carregado uma vez, na importação: servir bytes já em memória evita I/O de disco a cada
@@ -45,8 +52,17 @@ class _RespostaEstatica:
 class ServidorComPool(HTTPServer):
     request_queue_size = 1024      # backlog do listen(); o padrão (5) derruba conexões em rajadas
 
-    def __init__(self, endereco, nucleo, workers: int = 32):
+    def __init__(self, endereco, nucleo, workers: int = 32, rotas=None, nome_servico: str | None = None,
+                 token: str | None = None):
+        # `nucleo` é o objeto que as rotas recebem (o Nucleo no single-node; no distribuído, o
+        # serviço daquele processo). Precisa ter `.metricas`. `rotas` permite que cada serviço
+        # publique só a parte da API que é dele.
         self.nucleo = nucleo
+        self.rotas = ROTAS if rotas is None else rotas
+        self.nome_servico = nome_servico
+        # modo distribuído: serviços internos só atendem quem mostra o segredo compartilhado
+        # (X-Rota-Token). /health fica aberto para o healthcheck do Docker.
+        self.token = token
         self._pool = ThreadPoolExecutor(max_workers=workers, thread_name_prefix="http")
         super().__init__(endereco, Handler)
 
@@ -80,9 +96,9 @@ class ErroHttp(ErroRota):
 ROTAS = []
 
 
-def rota(metodo: str, padrao: str):
+def rota(metodo: str, padrao: str, tabela: list | None = None):
     def deco(fn):
-        ROTAS.append((metodo, re.compile("^" + padrao + "$"), fn))
+        (ROTAS if tabela is None else tabela).append((metodo, re.compile("^" + padrao + "$"), fn))
         return fn
     return deco
 
@@ -117,14 +133,33 @@ class Handler(BaseHTTPRequestHandler):
 
     # ------------------------------------------------------------------
     def _despachar(self, metodo: str) -> None:
+        try:
+            self._despachar_rota(metodo)
+        except ConnectionError:
+            # o cliente desistiu (timeout dele) e fechou a conexão antes da resposta: não há a
+            # quem responder. Acontece, por exemplo, quando um serviço volta de uma pausa e
+            # atende requisições que o gateway já tinha dado por perdidas.
+            log.info("cliente fechou a conexão antes da resposta: %s %s", metodo, self.path)
+            self.server.nucleo.metricas.inc("http_cliente_desistiu")
+            self.close_connection = True
+
+    def _despachar_rota(self, metodo: str) -> None:
         t0 = time.perf_counter()
-        self.request_id = self.headers.get("X-Request-Id") or uuid.uuid4().hex[:16]
+        recebido = self.headers.get("X-Request-Id") or ""
+        # o id vai para logs e cabeçalhos de outros serviços: só aceita um formato inofensivo
+        self.request_id = recebido if _RE_REQUEST_ID.match(recebido) else uuid.uuid4().hex[:16]
+        REQUEST_ID.set(self.request_id)
         url = urlparse(self.path)
         self.query = {k: v[-1] for k, v in parse_qs(url.query).items()}
         nucleo = self.server.nucleo
         try:
+            token = self.server.token
+            if token and url.path != "/health" and not hmac.compare_digest(
+                    (self.headers.get("X-Rota-Token") or "").encode(), token.encode()):
+                self._descartar_corpo_pendente()
+                raise ErroHttp(401, "NAO_AUTORIZADO", "token interno ausente ou inválido")
             metodos_do_caminho = []
-            for m, rx, fn in ROTAS:
+            for m, rx, fn in self.server.rotas:
                 achou = rx.match(url.path)
                 if achou:
                     metodos_do_caminho.append(m)
@@ -145,6 +180,8 @@ class Handler(BaseHTTPRequestHandler):
             extra = {"Retry-After": "1"} if e.status == 503 else None
             self._json(e.status, {"erro": {"codigo": e.codigo, "mensagem": e.mensagem,
                                            "detalhes": e.detalhes}}, extra)
+        except ConnectionError:
+            raise                              # socket do cliente fechado: tratado em _despachar
         except Exception:
             log.exception("erro inesperado em %s %s", metodo, self.path)
             self._json(500, {"erro": {"codigo": "ERRO_INTERNO", "mensagem": "erro interno", "detalhes": {}}})
@@ -159,6 +196,8 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(dados)))
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Request-Id", self.request_id)
+        if self.server.nome_servico:
+            self.send_header("X-Rota-Servico", self.server.nome_servico)
         for k, v in (extra or {}).items():
             self.send_header(k, v)
         self.end_headers()
@@ -171,6 +210,8 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(dados)))
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Request-Id", self.request_id)
+        if self.server.nome_servico:
+            self.send_header("X-Rota-Servico", self.server.nome_servico)
         self.end_headers()
         self.wfile.write(dados)
         self.server.nucleo.metricas.inc(f"http_{status}")
@@ -229,6 +270,7 @@ class Handler(BaseHTTPRequestHandler):
 
 # =============================================================================== rotas
 P = r"([A-Za-z0-9_.-]{1,80})"
+_RE_REQUEST_ID = re.compile(r"^[A-Za-z0-9_.:-]{1,64}$")
 
 
 @rota("GET", "/health")

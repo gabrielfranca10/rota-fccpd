@@ -120,10 +120,10 @@ function renderSituacao(contagens, metricas) {
   const aguardando = metricas.pedidos_aguardando_entregador;
   linhas.push(`
     <li class="divisor tom-EM_RISCO"><span class="marca-cor"></span><span>Aguardando entregador</span>
-      <b>${esc(aguardando)}</b><span class="unidade">pedidos</span></li>`);
+      <b>${esc(aguardando ?? "—")}</b><span class="unidade">pedidos</span></li>`);
   linhas.push(`
     <li class="tom-NEUTRO"><span class="marca-cor"></span><span>Fila de ingestão</span>
-      <b>${esc(metricas.fila_ingestao)}</b><span class="unidade">notificações</span></li>`);
+      <b>${esc(metricas.fila_ingestao ?? "—")}</b><span class="unidade">notificações</span></li>`);
   linhas.push(`
     <li class="tom-NEUTRO"><span class="marca-cor"></span><span>Trânsito</span>
       <b>v${esc(metricas.transito_versao)}</b><span class="unidade">versão</span></li>`);
@@ -151,11 +151,32 @@ function renderUrgentes(pedidos) {
   $("#lista-urgentes").innerHTML = itens.join("") || `<li class="vazio">Nenhum pedido em aberto.</li>`;
 }
 
+// modo distribuído: estado de cada nó e profundidade das filas do broker
+function renderServicos(metricas) {
+  if (!metricas.servicos) return;           // single-node: o painel continua escondido
+  $("#servicos").hidden = false;
+  $("#lista-servicos").innerHTML = metricas.servicos.map((s) => `
+    <li class="servico${s.ok ? "" : " fora"}">
+      <span class="ponto ${s.ok ? "ok" : "erro"}"></span>
+      <span class="servico-nome">${esc(s.nome)}</span>
+      <span class="servico-papel">${esc(s.ok ? s.papel : "sem resposta")}</span>
+    </li>`).join("");
+  $("#lista-filas").innerHTML = Object.entries(metricas.filas || {}).map(([nome, n]) => `
+    <li class="fila${nome === "rota.mortas" && n > 0 ? " morta" : ""}">
+      <span>${esc(nome)}</span><b>${n === null ? "—" : esc(n)}</b>
+    </li>`).join("");
+  const fora = metricas.servicos.filter((s) => !s.ok).map((s) => s.nome);
+  if (fora.length) {
+    $("#status-ponto").className = "ponto erro";
+    $("#status-texto").textContent = `Degradado: ${fora.join(", ")} sem resposta`;
+  }
+}
+
 async function atualizarKpisEPedidos() {
-  const [metricas, pedidos] = await Promise.all([
-    getJSON("/api/v1/metricas"),
-    getJSON("/api/v1/pedidos?limite=1000"),
-  ]);
+  // métricas primeiro e sozinhas: com um serviço fora, o painel de serviços ainda mostra quem caiu
+  const metricas = await getJSON("/api/v1/metricas");
+  renderServicos(metricas);
+  const pedidos = await getJSON("/api/v1/pedidos?limite=1000");
 
   const [data, hora] = dataEHora(metricas.agora);
   $("#relogio").innerHTML = `Hoje: <b>${esc(data)}</b> · <b>${esc(hora)}</b> (hora do sistema)`;
@@ -290,6 +311,8 @@ async function rodarAuditoria() {
         + `<dt>Aguardando entregador</dt><dd>${esc(a.pedidos_aguardando_entregador)}</dd>`
         + `<dt>Trânsito</dt><dd>v${esc(a.transito_versao)}</dd>`
         + `<dt>Recálculo sequencial</dt><dd>${a.oraculo_executado ? "conferido" : "não executado"}</dd>`
+        + (a.verificacao_cruzada === undefined ? ""
+          : `<dt>Pedidos × Frota</dt><dd>${a.verificacao_cruzada ? "conferido" : "não executado (havia mensagens em trânsito)"}</dd>`)
         + `</dl>`;
     } else {
       caixa.innerHTML = `<span class="selo erro">✗ ${esc(a.total_violacoes)} violação(ões)</span>`
@@ -303,13 +326,18 @@ async function rodarAuditoria() {
 async function ciclo() {
   const online = await atualizarStatus();
   if (!online) return;
-  try {
-    const pedidos = await atualizarKpisEPedidos();
-    renderTabela(pedidos);
-    await atualizarEntregadores();
-    await atualizarAlertas();
-  } catch (e) {
-    console.error("falha ao atualizar o dashboard:", e);
+  // cada parte é independente: no modo distribuído um serviço fora não congela as outras
+  const partes = [
+    async () => renderTabela(await atualizarKpisEPedidos()),
+    atualizarEntregadores,
+    atualizarAlertas,
+  ];
+  for (const parte of partes) {
+    try {
+      await parte();
+    } catch (e) {
+      console.error("falha ao atualizar o dashboard:", e);
+    }
   }
 }
 

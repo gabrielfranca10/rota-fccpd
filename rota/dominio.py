@@ -52,6 +52,11 @@ class Sobrecarga(ErroRota):
     status, codigo = 503, "SISTEMA_SOBRECARREGADO"
 
 
+class ServicoIndisponivel(ErroRota):
+    """Modo distribuído: outro serviço (ou o broker) não respondeu. 503 + Retry-After."""
+    status, codigo = 503, "SERVICO_INDISPONIVEL"
+
+
 # ---------------------------------------------------------------- identificadores
 _RE_ID = re.compile(r"^[A-Za-z0-9_.-]{1,64}$")
 _RE_PEDIDO = re.compile(r"^[A-Z]{2,12}-\d{3,10}$")
@@ -99,6 +104,7 @@ class Notificacao:
     erro: str | None = None
     recebida_em: str = ""
     duplicatas_recebidas: int = 0
+    revisao: int = 0                # modo distribuído: sobe a cada mudança gravada no disco
 
 
 @dataclass
@@ -124,3 +130,7 @@ class Pedido:
     codigo_confirmacao: str | None = None
     nivel_alerta: str = NO_PRAZO    # último nível já alertado (evita alerta repetido)
     recalculos: int = 0
+    # usados só no modo distribuído (Entrega 2): ver rota/distribuido/pedidos.py
+    versao_atribuicao: int = 0      # versão da atribuição vinda da Frota (descarta evento velho)
+    anunciado_limite: datetime | None = None   # última hora limite publicada para a Frota
+    revisao: int = 0                # sobe a cada mudança gravada no disco (gravação velha não vence)
