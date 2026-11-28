@@ -57,7 +57,7 @@ As filas ficam sem maioria e param. O gateway passa a responder 503 + `Retry-Aft
 A ingestão continua (só depende do broker); as consultas e confirmações daquele serviço respondem 503 com "tente novamente". É a limitação conhecida de ter uma instância só (doc 10, 10.3).
 
 **Como a IA foi usada nesta etapa?**
-Pelo doc 08: os prompts, as decisões D14 a D39 com o que a equipe aceitou ou mudou, e os erros E19 a E32. Cada integrante defende a parte do código que revisou (8.7).
+Pelo doc 08: os prompts, as decisões D14 a D39 com o que a equipe aceitou ou mudou, e os erros E19 a E38. Cada integrante defende a parte do código que revisou (8.7).
 
 ## 6.1 Roteiro com divisão (ajustem os nomes se quiserem trocar blocos)
 

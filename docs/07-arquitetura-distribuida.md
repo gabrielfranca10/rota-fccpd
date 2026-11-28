@@ -23,7 +23,7 @@ docker compose up -d --build --wait  # 9 containers: 3 RabbitMQ, pedidos, frota,
 python scripts/demo_distribuida.py   # mensageria: fluxo, duplicata, consumidor parado, broker reiniciado
 python scripts/demo_consistencia.py  # item 5: conflitos simultâneos
 python scripts/demo_falhas.py        # item 6: derruba gateway, pedidos, frota e um nó do broker, com carga
-python scripts/benchmark.py tudo     # itens 3 e 4 (uns 15 minutos)
+python scripts/benchmark.py tudo     # itens 3 e 4 (~25 minutos)
 python scripts/carga.py              # 5 000 notificações + auditoria distribuída no fim
 docker compose logs -f pedidos frota # logs (ROTA_LOG=DEBUG mostra cada mensagem)
 docker compose down -v               # derruba tudo e apaga os volumes (broker e SQLite)
