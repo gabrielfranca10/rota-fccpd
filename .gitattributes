@@ -1,0 +1,5 @@
+# Arquivos que vao para dentro dos containers Linux: sempre LF, mesmo num clone no Windows
+deploy/* text eol=lf
+Dockerfile text eol=lf
+docker-compose.yml text eol=lf
+.env.example text eol=lf
