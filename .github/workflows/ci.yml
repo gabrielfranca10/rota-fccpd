@@ -35,7 +35,8 @@ jobs:
           python-version: ${{ matrix.python }}
 
       # Sem dependências externas: só a biblioteca padrão. Inclui os testes de
-      # estresse com Barrier, que forçam as threads a colidirem.
+      # estresse com Barrier, que forçam as threads a colidirem, e os testes do modo
+      # distribuído com o broker em memória (tests/test_distribuido.py).
       - name: Testes (unidade, concorrência e HTTP)
         run: python -m unittest discover -s tests -t . -v
 
@@ -72,3 +73,51 @@ jobs:
           STATUS=$?
           kill $SERVIDOR
           exit $STATUS
+
+  # Entrega 2: o sistema distribuído de verdade (cluster RabbitMQ de 3 nós, 2 gateways + nginx,
+  # pedidos e frota com SQLite), do jeito que roda na demonstração.
+  distribuido:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    needs: testes
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Subir os containers (docker compose) e esperar ficarem saudáveis
+        run: docker compose up -d --build --wait --wait-timeout 300
+
+      # item 5: atualizações simultâneas pelas duas réplicas do gateway (precisa da frota com vagas)
+      - name: Demonstração de consistência (conflitos simultâneos)
+        run: python scripts/demo_consistencia.py --direto
+
+      # Milestone 2: consumidor pausado, cluster do broker reiniciado com mensagens pendentes,
+      # mensagem inválida indo para a fila de mortas
+      - name: Demonstração da mensageria (pause / stop / start)
+        run: python scripts/demo_distribuida.py --direto --passos 134567
+
+      # item 6: crash de gateway, pedidos e frota e queda do nó líder do RabbitMQ, com carga
+      - name: Demonstração de tolerância a falhas
+        run: python scripts/demo_falhas.py --direto
+
+      - name: Carga com auditoria distribuída
+        run: python scripts/carga.py --clientes 10 --por-cliente 20 --distintas 100
+
+      - name: Evidências (logs da demo de falhas)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: evidencias-falhas
+          path: docs/evidencias/
+          if-no-files-found: ignore
+
+      - name: Logs dos serviços
+        if: always()
+        run: docker compose logs --no-color --tail 300
+
+      - name: Derrubar tudo
+        if: always()
+        run: docker compose down -v
