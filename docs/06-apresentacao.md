@@ -1,6 +1,63 @@
 # 6. Apresentação (10 minutos) e perguntas prováveis
 
 > Critério da rubrica: **Oral Presentation and Team Collaboration** — todos falam, todos respondem.
+>
+> **A seção 6.0 é o roteiro da ENTREGA FINAL (30/11).** As seções 6.1 a 6.3 são da Entrega 1 e
+> continuam valendo para as perguntas sobre concorrência local.
+
+## 6.0 Entrega final: roteiro de 10 minutos com demonstração ao vivo
+
+**Antes de entrar na sala (15 min antes):**
+```bash
+docker compose down -v && docker compose up -d --build --wait     # estado limpo, 9 containers
+# abrir http://localhost:8080 (dashboard) e http://localhost:15672 (RabbitMQ) lado a lado
+```
+Deixem um terminal grande e o dashboard visível o tempo todo: o quadro **Serviços** mostra cada nó
+ficando vermelho e voltando durante a demo de falhas.
+
+| Tempo | Quem | Bloco | O que mostrar / falar | Rubrica |
+|---|---|---|---|---|
+| 0:00–1:00 | **Gabriel** | Problema e o que mudou | rota em uma frase; da Entrega 1 (um processo) para 9 containers; o que cada parte faz | 1 |
+| 1:00–2:30 | **Gabriel** | Arquitetura | diagrama do doc 07: por que gateway, pedidos e frota são separados (dono do dado, escala, falha isolada) e o que **não** separamos | 1 |
+| 2:30–4:00 | **Fernando** | Mensageria | `python scripts/demo_distribuida.py --passos 23` (fluxo ponta a ponta, duplicata pelos 2 gateways); explicar ack depois de gravar, publisher confirm, prefetch, fila de mortas | 2 |
+| 4:00–5:15 | **Ramsés** | Consistência | `python scripts/demo_consistencia.py --direto`: a disputa pela última vaga (1×200, 9×409) e o pedido disputado; modelo "forte no dono, eventual com versão na cópia" | 5 |
+| 5:15–7:15 | **Ramsés** | Falhas ao vivo | `python scripts/demo_falhas.py --direto` (≈3 min): derruba gateway, pedidos, frota e o nó líder do RabbitMQ **com carga rodando**; mostrar o painel e o resultado "nada perdido, nada duplicado"; apontar o arquivo de logs em `docs/evidencias/` | 6 |
+| 7:15–9:00 | **Caio** | Paralelismo e benchmark | gráfico `docs/bench/speedup.svg` (5,1x com 8 processos, platô depois dos 8 núcleos físicos); fases do recálculo (Amdahl); tabela single-node × distribuído e **onde está o gargalo** (doc 09) | 3, 4 |
+| 9:00–10:00 | **Caio → Gabriel** | Segurança, IA e fechamento | tokens, só-leitura, rate limit (doc 10.6); como a IA foi usada e o que a equipe revisou (doc 08) | IA |
+
+**Plano B** se algo falhar ao vivo: a saída completa das três demos está em `docs/evidencias/` e os
+números do benchmark em `docs/bench/RESULTADOS.md`. Mostrem o arquivo, sem pânico.
+
+**A ordem importa:** a demo de consistência precisa da frota com vagas, e a de falhas a enche de pedidos; por isso consistência vem antes.
+
+**Ensaiar ao menos uma vez inteira com o cronômetro.** A demo de falhas é a mais longa; se
+apertar, rodem só os passos de pedidos e do nó do RabbitMQ.
+
+### Perguntas prováveis da banca (entrega final)
+
+**Por que o recálculo com 16 processos não é 16x mais rápido?**
+A máquina tem 8 núcleos físicos; de 8 para 16 só entram os "irmãos" de hyperthreading, que dividem o mesmo núcleo. Além disso há custo fixo de mandar o lote para outro processo (pickle + IPC) e, no serviço, as fases de coleta e aplicação são sequenciais (lei de Amdahl). Os números estão no doc 09.
+
+**Por que processos e não threads, se a Entrega 1 inteira era com threads?**
+Na Entrega 1 o trabalho era esperar (rede, locks), e threads servem para sobrepor espera. O recálculo é CPU puro, e o GIL deixa uma thread por vez executar Python. Com processos, cada um tem o próprio interpretador e o próprio GIL.
+
+**O sistema distribuído é mais lento que o single-node. Então para que distribuir?**
+Para durabilidade, isolamento de falhas e escala horizontal, não para vazão num notebook. Cada notificação agora é gravada em disco em 2 de 3 nós antes do 202. O benchmark mostra onde está o gargalo (doc 09) e o que mudaria (mais consumidores, partição de pedidos por restaurante).
+
+**Se o serviço de pedidos morrer no meio de uma mensagem, ela se perde ou duplica?**
+Nenhum dos dois. Gravamos no SQLite antes do ack. Se morrer antes de gravar, a mensagem não teve ack e volta; se morrer depois, volta também, mas a impressão digital reconhece que já existe.
+
+**Qual é o modelo de consistência?**
+Forte no dono de cada dado (pedidos para notificações e prazos, frota para quem leva o quê e a capacidade) e eventual com versão nas cópias. Decisões irreversíveis são fortes; o que é exibido pode ficar milissegundos atrasado, mas nunca regride (doc 10).
+
+**E se dois nós do RabbitMQ caírem?**
+As filas ficam sem maioria e param. O gateway passa a responder 503 + `Retry-After`: preferimos não aceitar a não aceitar e perder. Nada que já foi confirmado se perde.
+
+**O que acontece durante os segundos em que pedidos está reiniciando?**
+A ingestão continua (só depende do broker); as consultas e confirmações daquele serviço respondem 503 com "tente novamente". É a limitação conhecida de ter uma instância só (doc 10, 10.3).
+
+**Como a IA foi usada nesta etapa?**
+Pelo doc 08: os prompts, as decisões D14 a D39 com o que a equipe aceitou ou mudou, e os erros E19 a E32. Cada integrante defende a parte do código que revisou (8.7).
 
 ## 6.1 Roteiro com divisão (ajustem os nomes se quiserem trocar blocos)
 

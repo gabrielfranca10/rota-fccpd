@@ -1,0 +1,29 @@
+{
+  "modo": "single-node",
+  "n": 5000,
+  "clientes": 32,
+  "aceite": {
+    "tempo_s": 26.598765474001993,
+    "vazao_por_s": 187.97864904245537,
+    "latencia_ms": {
+      "p50": 91.52936000464251,
+      "p95": 154.82198000245262,
+      "p99": 245.72723799792584,
+      "media": 97.34200090392575
+    },
+    "status": {
+      "202": 5000,
+      "503": 2375
+    },
+    "reenvios": 2375
+  },
+  "fim_a_fim": {
+    "tempo_s": 26.607928632001858,
+    "vazao_por_s": 187.91391352374592
+  },
+  "profundidade_maxima": {
+    "fila_ingestao": 1000,
+    "fila_despacho": 73
+  },
+  "atraso_do_processamento_s": 0.00916315799986478
+}

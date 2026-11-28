@@ -1,0 +1,127 @@
+{
+  "pedidos": 10000,
+  "janelas": 12,
+  "repeticoes": 5,
+  "medicoes": [
+    {
+      "seq": 1,
+      "forcado": true,
+      "transito_versao": 13,
+      "pedidos": 10000,
+      "alterados": 0,
+      "processos": 1,
+      "ms_coleta": 29.1,
+      "ms_calculo": 8327.1,
+      "ms_aplicacao": 3074.6,
+      "ms_total": 11430.7
+    },
+    {
+      "seq": 2,
+      "forcado": true,
+      "transito_versao": 13,
+      "pedidos": 10000,
+      "alterados": 0,
+      "processos": 8,
+      "ms_coleta": 111.8,
+      "ms_calculo": 1455.1,
+      "ms_aplicacao": 3502.0,
+      "ms_total": 5069.0
+    },
+    {
+      "seq": 3,
+      "forcado": true,
+      "transito_versao": 13,
+      "pedidos": 10000,
+      "alterados": 0,
+      "processos": 8,
+      "ms_coleta": 68.9,
+      "ms_calculo": 1662.9,
+      "ms_aplicacao": 3578.4,
+      "ms_total": 5310.2
+    },
+    {
+      "seq": 4,
+      "forcado": true,
+      "transito_versao": 13,
+      "pedidos": 10000,
+      "alterados": 0,
+      "processos": 1,
+      "ms_coleta": 40.0,
+      "ms_calculo": 8918.4,
+      "ms_aplicacao": 3276.3,
+      "ms_total": 12234.7
+    },
+    {
+      "seq": 5,
+      "forcado": true,
+      "transito_versao": 13,
+      "pedidos": 10000,
+      "alterados": 0,
+      "processos": 1,
+      "ms_coleta": 53.4,
+      "ms_calculo": 8384.3,
+      "ms_aplicacao": 2530.4,
+      "ms_total": 10968.1
+    },
+    {
+      "seq": 6,
+      "forcado": true,
+      "transito_versao": 13,
+      "pedidos": 10000,
+      "alterados": 0,
+      "processos": 8,
+      "ms_coleta": 37.8,
+      "ms_calculo": 1617.5,
+      "ms_aplicacao": 3498.0,
+      "ms_total": 5153.3
+    },
+    {
+      "seq": 7,
+      "forcado": true,
+      "transito_versao": 13,
+      "pedidos": 10000,
+      "alterados": 0,
+      "processos": 8,
+      "ms_coleta": 36.0,
+      "ms_calculo": 1644.8,
+      "ms_aplicacao": 3164.2,
+      "ms_total": 4845.0
+    },
+    {
+      "seq": 8,
+      "forcado": true,
+      "transito_versao": 13,
+      "pedidos": 10000,
+      "alterados": 0,
+      "processos": 1,
+      "ms_coleta": 53.1,
+      "ms_calculo": 12562.7,
+      "ms_aplicacao": 5167.2,
+      "ms_total": 17783.0
+    },
+    {
+      "seq": 9,
+      "forcado": true,
+      "transito_versao": 13,
+      "pedidos": 10000,
+      "alterados": 0,
+      "processos": 1,
+      "ms_coleta": 71.7,
+      "ms_calculo": 14009.9,
+      "ms_aplicacao": 4500.7,
+      "ms_total": 18582.4
+    },
+    {
+      "seq": 10,
+      "forcado": true,
+      "transito_versao": 13,
+      "pedidos": 10000,
+      "alterados": 0,
+      "processos": 8,
+      "ms_coleta": 48.2,
+      "ms_calculo": 2439.7,
+      "ms_aplicacao": 5557.7,
+      "ms_total": 8045.6
+    }
+  ]
+}

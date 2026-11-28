@@ -1,0 +1,47 @@
+
+[1m▶ 0. 4 plataformas começam a mandar notificações sem parar[0m
+   aceitas até agora: 77
+
+[1m▶ 1. Derrubamos a réplica gateway-1 (crash do processo)[0m
+   enquanto ela reinicia, o balanceador manda tudo para: ['gateway-2']
+   o Docker reiniciou o gateway-1 sozinho (reinícios: 1); aceitas=469 reenvios=0 erros vistos={}
+
+[1m▶ 2. Derrubamos o serviço de pedidos (SIGKILL) com a carga rodando[0m
+   pedidos fora: painel=fora; o gateway continua aceitando (aceitas=593); pedidos.notificacoes=63 esperando
+   o Docker reiniciou o pedidos; ele recuperou do disco: {'restaurantes': 20, 'notificacoes': 531, 'pedidos': 531}
+   voltou a consumir: 404 mensagens em 5 s; pedidos.notificacoes: 0 -> 0 (a carga continua chegando)
+
+[1m▶ 3. Derrubamos o serviço de frota (SIGKILL) com a carga rodando[0m
+   frota fora: painel=fora; o gateway continua aceitando (aceitas=1054); frota.pedidos=304 esperando
+   o Docker reiniciou o frota; ele recuperou do disco: {'entregadores': 4, 'pedidos': 985}
+   voltou a consumir: 155 mensagens em 5 s; frota.pedidos: 0 -> 0 (a carga continua chegando)
+
+[1m▶ 4. Derrubamos o nó do RabbitMQ que é LÍDER da fila de notificações[0m
+   líder atual de pedidos.notificacoes: rabbitmq-1
+   rabbitmq-1 fora do ar; novo líder eleito pelos 2 nós restantes (Raft): rabbitmq-3
+   a carga continua: aceitas 2083 -> 2233 em 5 s, com 2 de 3 nós
+   rabbitmq-1 voltou e reentrou no cluster
+
+[1m▶ 5. Paramos a carga e conferimos: alguma notificação aceita se perdeu? alguma duplicou?[0m
+   notificações aceitas (202): 3858; reenvios feitos pelas plataformas: 0 {}
+   aceitas e não encontradas depois: 0   pedidos novos: 3858 (esperado 3858: nenhuma perda e nenhuma duplicata)
+   auditoria: ok=True verificação cruzada=True violações=[]
+
+   logs completos da execução: docs\evidencias\demo-falhas-20261128-145659.log; trechos-chave:
+   pedidos-1    | 2026-11-28T14:57:23.813338642Z 2026-11-28 14:57:23,812 WARNING pedidos [MainThread] rid=- rota.pedidos: estado recuperado do disco (/dados/pedidos.db): 531 notificações, 531 pedidos, tr
+   pedidos-1    | 2026-11-28T14:57:26.108144805Z 2026-11-28 14:57:26,107 INFO  pedidos [MainThread] rid=- root: pedidos (pedidos) ouvindo em http://0.0.0.0:8080
+   pedidos-1    | 2026-11-28T14:57:26.228078721Z 2026-11-28 14:57:26,227 INFO  pedidos [consumidor-pedidos.notificacoes-0] rid=- rota.barramento: consumindo a fila pedidos.notificacoes (prefetch 10) no n
+   pedidos-1    | 2026-11-28T14:57:26.231444923Z 2026-11-28 14:57:26,230 INFO  pedidos [consumidor-pedidos.frota-0] rid=- rota.barramento: consumindo a fila pedidos.frota (prefetch 10) no nó rabbitmq-2
+   pedidos-1    | 2026-11-28T14:57:26.241803992Z 2026-11-28 14:57:26,241 INFO  pedidos [consumidor-pedidos.notificacoes-3] rid=- rota.barramento: consumindo a fila pedidos.notificacoes (prefetch 10) no n
+   pedidos-1    | 2026-11-28T14:57:26.244078044Z 2026-11-28 14:57:26,243 INFO  pedidos [consumidor-pedidos.notificacoes-1] rid=- rota.barramento: consumindo a fila pedidos.notificacoes (prefetch 10) no n
+   pedidos-1    | 2026-11-28T14:57:26.245564542Z 2026-11-28 14:57:26,244 INFO  pedidos [consumidor-pedidos.notificacoes-2] rid=- rota.barramento: consumindo a fila pedidos.notificacoes (prefetch 10) no n
+   pedidos-1    | 2026-11-28T14:57:26.257365498Z 2026-11-28 14:57:26,256 INFO  pedidos [consumidor-pedidos.frota-1] rid=- rota.barramento: consumindo a fila pedidos.frota (prefetch 10) no nó rabbitmq-3
+   pedidos-1    | 2026-11-28T14:58:00.916989697Z 2026-11-28 14:58:00,915 WARNING pedidos [consumidor-pedidos.notificacoes-3] rid=- rota.barramento: conexão com o broker perdida na fila pedidos.notificaco
+   pedidos-1    | 2026-11-28T14:58:01.474587217Z 2026-11-28 14:58:01,473 INFO  pedidos [consumidor-pedidos.notificacoes-3] rid=- rota.barramento: consumindo a fila pedidos.notificacoes (prefetch 10) no n
+   gateway-1-1  | 2026-11-28T14:57:09.921263112Z 2026-11-28 14:57:09,920 INFO  gateway-1 [MainThread] rid=- root: gateway-1 (gateway) ouvindo em http://0.0.0.0:8080
+   frota-1       | 2026-11-28T14:57:39.983014262Z 2026-11-28 14:57:39,982 WARNING frota [MainThread] rid=- rota.frota: estado recuperado do disco (/dados/frota.db): 985 pedidos, 15 em agendas, 970 na fil
+   frota-1       | 2026-11-28T14:57:40.004626182Z 2026-11-28 14:57:40,003 INFO  frota [MainThread] rid=- root: frota (frota) ouvindo em http://0.0.0.0:8080
+   frota-1       | 2026-11-28T14:57:40.068903015Z 2026-11-28 14:57:40,068 INFO  frota [consumidor-frota.pedidos-0] rid=- rota.barramento: consumindo a fila frota.pedidos (prefetch 10) no nó rabbitmq-2
+   frota-1       | 2026-11-28T14:57:40.072050919Z 2026-11-28 14:57:40,071 INFO  frota [consumidor-frota.pedidos-1] rid=- rota.barramento: consumindo a fila frota.pedidos (prefetch 10) no nó rabbitmq-3
+
+RESULTADO: OK — nada perdido, nada duplicado, sistema consistente

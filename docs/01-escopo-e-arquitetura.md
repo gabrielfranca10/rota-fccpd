@@ -149,6 +149,9 @@ Decisões importantes:
 
 ## 1.6 Arquitetura-alvo (distribuída) — para onde o protótipo evolui
 
+> **Atualização (Entrega 2):** esta arquitetura foi implementada com ajustes: RabbitMQ para os eventos
+> e HTTP/JSON (em vez de gRPC) para os poucos comandos síncronos. Ver o [doc 07](07-arquitetura-distribuida.md).
+
 ![Arquitetura-alvo distribuída: gateway e API sem estado, fila durável, Serviço de Pedidos particionado por restaurante, Frota e stream de pedidos em risco, com o mapeamento de cada peça do protótipo](img/arquitetura-alvo.svg)
 
 ```

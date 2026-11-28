@@ -1,0 +1,31 @@
+
+[1m▶ 1. A mesma notificação chega 40 vezes ao mesmo tempo, pelas duas réplicas do gateway[0m
+   40 respostas [202] de ['gateway-1', 'gateway-2']; ids distintos: 1
+   resultado: 1 pedido (ped_4a65b41fe477101f4bd66497e2c52839), duplicatas_recebidas=39
+   por quê: o id vem do conteúdo (impressão digital) e o 'já existe?' + 'insere' acontece numa seção crítica só, no único dono das notificações (Pedidos)
+
+[1m▶ 2. Dez redespachos ao mesmo tempo disputam a ÚNICA vaga de um entregador novo[0m
+   respostas: 1x 200, 9x 409 ('entregador destino está no limite de capacidade')
+   ent-disputa-9400: 1/1 pedidos (vencedor: ped_c015a34489cb7386210851ae1814fb17)
+   por quê: a capacidade tem UM dono (Frota); 'tem vaga?' + 'atribui' é uma seção crítica lá
+
+[1m▶ 3. O mesmo pedido: 8 redespachos e 4 confirmações de entrega ao mesmo tempo[0m
+   antes: responsável ent-extra-9400-0, versão 1
+   gateway-2 redespacho -> ent-extra-9400-1         200  moveu ent-extra-9400-0 -> ent-extra-9400-1 (v2)
+   gateway-1 redespacho -> ent-extra-9400-2         200  moveu ent-extra-9400-1 -> ent-extra-9400-2 (v3)
+   gateway-2 redespacho -> ent-extra-9400-0         200  moveu ent-extra-9400-2 -> ent-extra-9400-0 (v4)
+   gateway-1 redespacho -> ent-extra-9400-1         200  moveu ent-extra-9400-0 -> ent-extra-9400-1 (v5)
+   gateway-1 redespacho -> ent-extra-9400-0         200  moveu ent-extra-9400-1 -> ent-extra-9400-0 (v6)
+   gateway-1 redespacho -> ent-extra-9400-1         200  moveu ent-extra-9400-0 -> ent-extra-9400-1 (v7)
+   gateway-2 redespacho -> ent-extra-9400-0         200  moveu ent-extra-9400-1 -> ent-extra-9400-0 (v8)
+   gateway-2 redespacho -> ent-extra-9400-2         200  moveu ent-extra-9400-0 -> ent-extra-9400-2 (v9)
+   gateway-1 entrega por ent-extra-9400-0 cód. C0   409  somente o entregador responsável pode confirmar a entrega
+   gateway-2 entrega por ent-extra-9400-0 cód. C1   409  somente o entregador responsável pode confirmar a entrega
+   gateway-2 entrega por ent-extra-9400-0 cód. C2   409  somente o entregador responsável pode confirmar a entrega
+   gateway-1 entrega por ent-extra-9400-0 cód. C3   409  somente o entregador responsável pode confirmar a entrega
+   final em Pedidos: responsável ent-extra-9400-2, versão 9, status NO_PRAZO
+   (cada redespacho que venceu subiu a versão; uma confirmação só vale para o responsável daquele instante; depois de entregue, nada muda)
+
+[1m▶ 4. Auditoria: invariantes de cada serviço + Pedidos e Frota concordam sobre cada pedido[0m
+   ok=True verificação cruzada=True violações=[]
+   eventos de atribuição velhos/repetidos descartados pela versão até agora: 7

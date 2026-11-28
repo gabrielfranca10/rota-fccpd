@@ -1,0 +1,43 @@
+
+[1m▶ 1. Os nós: balanceador -> 2 gateways -> pedidos / frota, ligados pelo RabbitMQ[0m
+   ✓ gateway-2  gateway (respondeu esta consulta)
+   ✓ gateway-1  gateway
+   ✓ pedidos    pedidos, trânsito e alertas
+   ✓ frota      entregadores e despacho
+   ✓ rabbitmq-1 nó do broker (filas replicadas)
+   ✓ rabbitmq-2 nó do broker (filas replicadas)
+   ✓ rabbitmq-3 nó do broker (filas replicadas)
+   6 requisições seguidas foram atendidas por: gateway-2, gateway-1, gateway-2, gateway-1, gateway-2, gateway-1  (round-robin do nginx)
+
+[1m▶ 2. Webhook do iFood chega: o gateway publica no broker e responde 202 sem esperar[0m
+   HTTP 202 de gateway-2: notif_3da56e9949a2ecde2f24c2ffeaf33f1f status=PENDENTE
+   pedidos criou ped_3da56e9949a2ecde2f24c2ffeaf33f1f (limite 2026-09-21T11:29:00-03:00) e anunciou em pedido.criado
+   frota escolheu ent-extra-9400-0 e respondeu em pedido.atribuido (versão 1)
+   redespacho (comando síncrono na frota): HTTP 200 -> ent-duda v2
+   confirmação (pedidos pergunta à frota): HTTP 200 -> ENTREGUE em 2026-09-21T11:00:00-03:00
+
+[1m▶ 3. O iFood reenvia a MESMA notificação (retry do webhook) por outra réplica[0m
+   1º envio: gateway-1 -> notif_e3f8bd496af57b83d766dfbbdcbe642a
+   2º envio: gateway-2 -> notif_e3f8bd496af57b83d766dfbbdcbe642a  (mesmo id: derivado do conteúdo)
+   pedidos consumiu as duas mensagens: 1 pedido, duplicatas_recebidas=1
+
+[1m▶ 4. Consumidor parado: 'docker compose pause frota' e chegam 50 pedidos[0m
+   gateway seguiu aceitando (50x 202) e pedidos criou os pedidos; os eventos para a frota:
+   filas: pedidos.notificacoes=0, frota.pedidos=31, pedidos.frota=0, rota.mortas=0
+   (as outras ~20 já foram entregues à frota pausada e estão SEM ack: 2 consumidores x prefetch 10. Se ela morresse agora, voltariam para a fila)
+   painel: frota fora
+   'docker compose unpause frota': filas: pedidos.notificacoes=0, frota.pedidos=0, pedidos.frota=0, rota.mortas=0
+   pedidos sem entregador agora: 38 (os que sobraram esperam vaga: capacidade da frota = 25)
+
+[1m▶ 5. O cluster do broker INTEIRO (3 nós) reiniciado com 60 notificações não processadas[0m
+   prontas na fila antes de derrubar o broker: 20 (as outras ~40 estão no prefetch do consumidor pausado, sem ack)
+   broker parado -> nova notificação: HTTP 503 (SISTEMA_SOBRECARREGADO) de gateway-1; o cliente reenvia depois
+   broker voltou; mensagens na fila: 60 (fila quorum durável: as sem ack também voltaram)
+   pedidos reconectou sozinho e processou tudo: 64 -> 125 pedidos (+61)
+   frota também reconectou (espera crescente, até 10 s) e consumiu os eventos: pedidos.notificacoes=0, frota.pedidos=0, pedidos.frota=0, rota.mortas=0
+
+[1m▶ 6. Um produtor com defeito publica lixo na fila: vai para rota.mortas, nada quebra[0m
+   filas: pedidos.notificacoes=0, frota.pedidos=0, pedidos.frota=0, rota.mortas=1  (inspecione em http://localhost:15672)
+
+[1m▶ 7. Auditoria: invariantes de cada serviço + Pedidos e Frota concordam sobre cada pedido[0m
+   ok=True verificação cruzada=True oráculo=True pedidos=125 em aberto=124 violações=[]

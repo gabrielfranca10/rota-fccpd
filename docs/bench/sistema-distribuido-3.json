@@ -1,0 +1,48 @@
+{
+  "modo": "distribuido",
+  "n": 5000,
+  "clientes": 32,
+  "aceite": {
+    "tempo_s": 17.128188051996403,
+    "vazao_por_s": 291.91645869495323,
+    "latencia_ms": {
+      "p50": 98.75670300243655,
+      "p95": 183.86225500580622,
+      "p99": 257.4346840046928,
+      "media": 107.20083449200028
+    },
+    "status": {
+      "202": 5000
+    },
+    "reenvios": 0
+  },
+  "fim_a_fim": {
+    "tempo_s": 61.74170874500123,
+    "vazao_por_s": 80.98253355200204
+  },
+  "profundidade_maxima": {
+    "pedidos.notificacoes": 3278,
+    "frota.pedidos": 1295,
+    "pedidos.frota": 0,
+    "rota.mortas": 0
+  },
+  "atraso_do_processamento_s": 44.61352069300483,
+  "etapas": {
+    "tratar pedidos.frota (pedidos)": {
+      "media_ms": 4.9182742,
+      "mensagens": 5000
+    },
+    "tratar pedidos.notificacoes (pedidos)": {
+      "media_ms": 35.725885999999996,
+      "mensagens": 5000
+    },
+    "tratar frota.pedidos (frota)": {
+      "media_ms": 23.07152804107425,
+      "mensagens": 5064
+    },
+    "publicar no broker (gateway)": {
+      "media_ms": 41.930714800000004,
+      "mensagens": 2500
+    }
+  }
+}
