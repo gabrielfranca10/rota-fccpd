@@ -1,3 +1,26 @@
+# 8. Registro de uso de IA: Entrega 2 (Milestone 2 e entrega final)
+
+> Critério da rubrica: **Artificial Intelligence Usage and Documentation**. Continua o [doc 05](05-registro-uso-ia.md),
+> que cobre a Entrega 1. A numeração das decisões e dos erros segue a de lá.
+
+## 8.1 Contexto
+
+| | |
+|---|---|
+| Ferramenta | Claude Code (extensão do VS Code), modelo Claude Opus 5.5 |
+| Quando | 09 e 10/11/2026 |
+| Quem conduziu a sessão | Gabriel França |
+| O que a IA fez | leu o código e os docs da Entrega 1, propôs a divisão em serviços, escreveu o código do modo distribuído, a infraestrutura (Dockerfile, compose, nginx, CI), os testes, a demo e este rascunho de documentação; subiu os containers e rodou testes, demo e carga na máquina do Gabriel |
+| O que a equipe fez | revisou cada decisão (colunas "Decisão da equipe" e "Justificativa da equipe" nas seções 8.3 e 8.6), rodou as demos, leu o código de `rota/distribuido/` e preencheu o registro individual (8.7) |
+
+## 8.2 Prompts relevantes
+
+| # | Prompt (resumo fiel) | O que a IA respondeu ou fez |
+|---|---|---|
+| P1 | "Agora precisamos fazer a parte 2 do projeto; vou mandar os requisitos e a gente vai fazendo um por um." | Leu o README e a estrutura do repositório. Apontou que o `CLAUDE.md` da pasta pai era de outro projeto e não seria aplicado. |
+| P2 | Enunciado da Entrega 2 + rubrica (8 critérios) + trecho do plano de ensino (AV2: 30% segunda entrega / 30% entrega final; Milestone 2 em 16/11, Milestone 3 em 30/11) + a pergunta: "a entrega final é 29/11, mas o plano fala em Milestone 2 dia 16/11, como fica?" | Interpretou como **um projeto avaliado em dois marcos**: em 16/11 os itens 1 e 2 + orquestração + log de IA; em 29/11 os itens 3 a 6 + segurança + apresentação. Recomendou **confirmar com o professor**. Lembrou que "segurança básica" aparece na AV2, mas não na rubrica. |
+| P3 | "Faça então TUDO que tenha que fazer apenas para a Milestone 2." | Implementou o que está no doc 07: serviços, broker, compose, testes, CI, demo e docs. |
+
 ## 8.3 Decisões propostas pela IA nesta etapa
 
 "Decisão da equipe" preenchida após revisão.
@@ -18,6 +41,29 @@
 | D25 | **Auditoria distribuída** com espera de quiescência (duas fotos iguais em 300 ms) | auditar cada serviço isolado | Única forma de provar que Pedidos e Frota concordam. | **Aceita** | Essencial para o item de consistência. A espera evita falso positivo com mensagem em trânsito. |
 | D26 | **Broker em memória** para os testes automatizados | testes só com Docker | Suíte continua rodando sem instalar nada. | **Aceita** | Mantém os testes rápidos e locais. O RabbitMQ real é exercitado no CI e nas demos. |
 | D27 | `ServicoPedidos` **herda** de `Nucleo` | reescrever do zero; refatorar nucleo.py | Reaproveita código já testado sem quebrar as âncoras de mutação. | **Aceita** | Boa decisão de reuso. Os 50 testes da Entrega 1 continuaram passando e as mutações seguiram válidas. |
+
+## 8.4 Ideias descartadas durante a sessão
+
+| Ideia | Por que a IA descartou |
+|---|---|
+| Usar a API de gerenciamento do RabbitMQ para contar mensagens (prontas + sem ack) | As estatísticas dela são amostradas a cada 5 s por padrão: a auditoria e o painel veriam números velhos. Usamos `queue_declare(passive=True)` (tempo real, só prontas) + o contador de mensagens em processamento de cada serviço |
+| Um modo "tudo num processo" com broker em memória para rodar sem Docker | Na apresentação pareceria que o sistema ainda é single-node, que é justamente o que a rubrica pune. O broker em memória ficou só nos testes |
+| O gateway devolver 200 para duplicata (como na Entrega 1) | Exigiria estado compartilhado entre réplicas ou consulta síncrona a Pedidos. Agora toda notificação aceita recebe 202 com o mesmo id; a duplicata aparece em `duplicatas_recebidas` |
+| Lock distribuído para a capacidade do entregador | Desnecessário com um único dono (Frota) |
+| Demonstrar o consumidor parado com `docker compose stop frota` | Com o estado em memória, parar a frota apagaria as agendas. A demo usa `pause` e a limitação está documentada (doc 07, 7.9) para a entrega final |
+
+## 8.5 Erros encontrados e corrigidos durante a sessão
+
+| # | Problema | Como apareceu | Correção |
+|---|---|---|---|
+| E19 | Porta 8080 já ocupada por outro container da máquina (`evolution-api`, de outro projeto) | `docker compose up` falhou ao publicar a porta | porta do balanceador configurável (`ROTA_PORTA_HOST`). A IA **não** mexeu no container que não era do projeto (ver E8 no doc 05) |
+| E20 | Demo dizia "eventos acumulando na fila", mas a fila mostrava 0 | 1ª execução real do `demo_distribuida.py`: com 2 consumidores × prefetch 10, as 20 mensagens já tinham sido entregues à frota pausada, **sem ack**, e a contagem de prontas não as inclui | a demo manda 50 (e 60 no passo do broker) e explica na tela as que estão no prefetch. É o comportamento correto do backpressure; o erro era da expectativa |
+| E21 | `BrokenPipeError` registrado como "erro inesperado" (500) depois de despausar um serviço | logs da frota e de pedidos após o passo 4: o gateway desistiu da chamada (timeout de 2 s) e o serviço, ao voltar, respondeu num socket fechado, tentando escrever um 500 por cima | cliente que desistiu virou evento normal (`http_cliente_desistiu`, log INFO), sem segunda escrita |
+| E22 | Logs `ERROR` do pika a cada conexão que caía (broker reiniciado, máquina suspensa) | logs depois do passo 5 | logger do pika em CRITICAL; o nosso WARNING ("reconectando em N s") já diz o que acontece |
+| E23 | **Depois de recriar os containers, o nginx mandou requisições para a frota** (404 em `POST /notificacoes`) | teste manual após `docker compose up`: o nginx ainda usava o IP antigo do gateway, já reaproveitado pela frota. A re-resolução de DNS (`resolve`) falhou durante a recriação e só se corrigiu dezenas de segundos depois | `depends_on: … restart: true` no balanceador: o compose reinicia o nginx sempre que recria um gateway. A frota rejeitou as requisições (rota inexistente), então não houve estrago, mas a janela existia |
+| E24 | Demo falhava no passo 2 se rodada depois da carga | a carga lota a frota (15 vagas, milhares esperando): o pedido novo vai para a fila de espera e o redespacho dá 409, que é o comportamento correto | a demo detecta a frota cheia e pede um sistema recém-iniciado; no CI, a demo roda antes da carga |
+| E25 | Passo 6 da demo mostrava `frota.pedidos=61` | a frota ainda estava no intervalo de reconexão (até 10 s) depois do restart do broker | o passo 5 espera o sistema inteiro ficar quieto e mostra a frota drenando |
+| E26 | Erro da própria IA: um comando de teste deixou um `cat` lendo a entrada padrão e o terminal ficou preso | durante os testes manuais | comando abortado e substituído pelo script de demo, que virou o teste dos cenários de falha |
 
 ## 8.6 Entrega final (27 e 28/11): itens 3 a 6 e segurança
 
@@ -83,7 +129,7 @@ Para cada um: **o que perguntei à IA (ou revisei), o que mudei, o que não ente
 
 Fiquei responsável principalmente pela **divisão dos serviços e pelo entendimento do fluxo distribuído** (doc 07, seções 7.3–7.4 e `gateway.py`).
 
-Revistei com a IA por que a frota deveria ser um serviço separado e por que o gateway não deve ter estado. A justificativa de “dono diferente do dado” ficou clara: a capacidade do entregador é global e não pode ser particionada junto com os pedidos por restaurante. O gateway só valida e publica; se pedidos ou frota estiverem fora, o webhook continua sendo aceito.
+Revisei com a IA por que a frota deveria ser um serviço separado e por que o gateway não deve ter estado. A justificativa de “dono diferente do dado” ficou clara: a capacidade do entregador é global e não pode ser particionada junto com os pedidos por restaurante. O gateway só valida e publica; se pedidos ou frota estiverem fora, o webhook continua sendo aceito.
 
 Também revisei o fluxo de ingestão até a atribuição e o fluxo de confirmação (que pergunta à frota). Confirmei que o id determinístico baseado na impressão digital permite que qualquer réplica do gateway trate a mesma notificação sem coordenação.
 
@@ -99,7 +145,7 @@ Entendi de primeira a separação de responsabilidades. O ponto que precisei con
 
 Fiquei responsável pela **infraestrutura de orquestração** (`docker-compose.yml`, `Dockerfile`, `deploy/nginx.conf` e o job do CI).
 
-Revistei como o compose garante a ordem de subida (healthchecks dos 3 nós do RabbitMQ antes dos serviços) e o papel do `depends_on: … restart: true` no balanceador (E23). Também conferi por que os painéis do RabbitMQ escutam só em `127.0.0.1` e por que os containers rodam com `read_only: true` e `init: true`.
+Revisei como o compose garante a ordem de subida (healthchecks dos 3 nós do RabbitMQ antes dos serviços) e o papel do `depends_on: … restart: true` no balanceador (E23). Também conferi por que os painéis do RabbitMQ escutam só em `127.0.0.1` e por que os containers rodam com `read_only: true` e `init: true`.
 
 Pontos que revisei com a IA:
 - “O que o `restart: true` no depends_on do nginx resolve?”
@@ -113,7 +159,7 @@ A parte do `init: true` + crash real (E30) não era óbvia de início. Depois de
 
 Fiquei responsável pela **mensageria e pelas garantias de não perda** (`barramento.py`, `mensagens.py` e doc 07 seção 7.6).
 
-Revistei o momento do ack (depois de gravar no SQLite), o uso de prefetch, o comportamento da DLQ e a reconexão automática. Também confirmei como a versão monotônica evita regressão da cópia em pedidos quando há dois consumidores.
+Revisei o momento do ack (depois de gravar no SQLite), o uso de prefetch, o comportamento da DLQ e a reconexão automática. Também confirmei como a versão monotônica evita regressão da cópia em pedidos quando há dois consumidores.
 
 Prompts/revisões principais:
 - “Quando exatamente a mensagem recebe ack?”
@@ -127,7 +173,7 @@ O caso do prefetch (E20) me confundiu na primeira execução da demo. Depois de 
 
 Fiquei responsável pelos **serviços de pedidos e frota, pela auditoria distribuída e pelas demos** (`pedidos.py`, `frota.py`, doc 07 seção 7.7 e scripts de demo).
 
-Revistei por que a confirmação pergunta à frota, para que serve a versão da atribuição, como funciona a “caixa de saída” e como a auditoria espera a quiescência antes de comparar Pedidos × Frota. Também acompanhei as demos de consistência e de falhas, verificando os logs de recuperação.
+Revisei por que a confirmação pergunta à frota, para que serve a versão da atribuição, como funciona a “caixa de saída” e como a auditoria espera a quiescência antes de comparar Pedidos × Frota. Também acompanhei as demos de consistência e de falhas, verificando os logs de recuperação.
 
 Pontos revisados:
 - “Por que a confirmação de entrega precisa consultar a frota em vez de usar a cópia local?”
