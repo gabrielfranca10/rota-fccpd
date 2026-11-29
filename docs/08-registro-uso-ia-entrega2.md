@@ -71,8 +71,9 @@
 
 | # | Prompt (resumo fiel) | O que a IA respondeu ou fez |
 |---|---|---|
-| P4 | "Vou te mandar tudo que tem que fazer aí, e você implementa TUDO de uma vez." | Avisou que a Milestone 2 **não tinha sido commitada** (tudo ainda local) e sugeriu commitar antes, em separado. |
-| P5 | O enunciado completo da Entrega 2 de novo + as 8 rubricas | Implementou os itens 3 a 6 + segurança + relatórios (docs 09 e 10) + roteiro da apresentação, testando cada parte com o Docker real. |
+| P4 | Informei à IA que enviaria os requisitos que ainda precisavam ser implementados para dar continuidade ao projeto. | Antes de seguir para a próxima etapa, a IA identificou que as alterações da Milestone 2 ainda estavam no ambiente local e sugeriu fazer um commit separado. |
+| P5 | Enviei novamente o enunciado da Entrega 2, junto com os oito critérios de avaliação. | A IA deu continuidade ao projeto, implementando os itens 3 a 6 e a parte de segurança. Ao longo do processo, cada parte foi testada utilizando o Docker para verificar seu funcionamento. Também foram elaborados os relatórios (documentos 09 e 10) e o roteiro da apresentação. |
+
 
 ### Decisões propostas pela IA
 
